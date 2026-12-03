@@ -225,6 +225,12 @@ describe Monetize do
       expect(Monetize.parse('kr.45k', 'DKK')).to eq Money.new(45_000_00, 'DKK')
     end
 
+    it 'ignores the dot of a currency symbol that does not start the input' do
+      expect(Monetize.parse('-kr.10', 'DKK')).to eq Money.new(-10_00, 'DKK')
+      expect(Monetize.parse('NPR Rs.10')).to eq Money.new(10_00, 'NPR')
+      expect(Monetize.parse('-Rs.1,500', 'NPR')).to eq Money.new(-1_500_00, 'NPR')
+    end
+
     it 'returns nil if input is a price range' do
       expect(Monetize.parse('$5.95-10.95')).to be_nil
       expect(Monetize.parse('$5.95 - 10.95')).to be_nil
