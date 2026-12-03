@@ -47,7 +47,7 @@ module Monetize
     def parse
       multiplier_exp, input = extract_multiplier
 
-      num = input.gsub(/(?:^#{currency.symbol}|[^\d.,'-]+)/, '')
+      num = remove_currency_symbol(input).gsub(/[^\d.,'-]+/, '')
 
       negative, num = extract_sign(num)
 
@@ -108,6 +108,15 @@ module Monetize
     def compute_currency
       match = input.match(CURRENCY_SYMBOL_REGEX)
       CURRENCY_SYMBOLS[match.to_s] if match
+    end
+
+    # Symbols such as "Rs." or "kr." contain a dot, which must not be kept as
+    # a decimal mark when the symbol does not start the input (e.g. "-Rs.10").
+    def remove_currency_symbol(value)
+      symbol = currency.symbol
+      return value if symbol.nil? || symbol.empty?
+
+      value.gsub(symbol, '')
     end
 
     def remove_separator(num, separator)
