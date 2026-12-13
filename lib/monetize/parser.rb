@@ -143,7 +143,7 @@ module Monetize
     end
 
     def compute_currency_from_iso_code
-      Money::Currency.find(input[/[A-Z]{2,4}/])
+      Money::Currency.find(input[/[A-Z]{3,4}/])
     end
 
     def compute_currency_from_symbol
