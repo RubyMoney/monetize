@@ -7,9 +7,7 @@ module Monetize
     DEFAULT_DECIMAL_MARK = '.'.freeze
     DEFAULT_MINOR = "00".freeze
 
-    private_constant :DEFAULT_MINOR
-
-    @@original_currency_symbols = {
+    CURRENCY_SYMBOLS = {
       '$'  => 'USD',
       '€'  => 'EUR',
       '£'  => 'GBP',
@@ -38,9 +36,11 @@ module Monetize
       '₱'  => 'PHP'
     }.freeze
 
+    private_constant :DEFAULT_MINOR
+
     class << self
       def currency_symbols
-        @@currency_symbols ||= @@original_currency_symbols.dup
+        @@currency_symbols ||= CURRENCY_SYMBOLS.dup
       end
 
       def register_currency_symbol(symbol, iso_code)
@@ -55,7 +55,7 @@ module Monetize
       end
 
       def reset_currency_symbols!
-        @@currency_symbols = @@original_currency_symbols.dup
+        @@currency_symbols = nil
         reset_currency_symbol_regex
       end
 
