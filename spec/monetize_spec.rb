@@ -192,6 +192,40 @@ describe Monetize do
             expect(Monetize.parse("€19.90")).to eq Money.new(1990, "EUR")
             expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "USD")
           end
+
+          it "strips surrounding whitespace from the symbol and normalizes the ISO code" do
+            Monetize.register_currency_symbol("  S/ ", "pen")
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+          end
+
+          it "accepts a symbol as the ISO code" do
+            Monetize.register_currency_symbol("S/", :PEN)
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+          end
+
+          it "raises when the symbol is nil or blank" do
+            expect { Monetize.register_currency_symbol(nil, "PEN") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("", "PEN") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("   ", "PEN") }.to raise_error(Monetize::ArgumentError)
+          end
+
+          it "raises when the ISO code is nil or blank" do
+            expect { Monetize.register_currency_symbol("S/", nil) }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("S/", "") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("S/", "   ") }.to raise_error(Monetize::ArgumentError)
+          end
+
+          it "raises when the ISO code is unknown" do
+            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Monetize::ArgumentError)
+          end
+
+          it "leaves the registry unchanged when registration fails" do
+            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Monetize::ArgumentError)
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "USD")
+          end
         end
       end
 

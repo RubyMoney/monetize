@@ -44,13 +44,16 @@ module Monetize
       end
 
       def register_currency_symbol(symbol, iso_code)
+        symbol = normalize_currency_symbol(symbol)
+        iso_code = normalize_iso_code(iso_code)
+
         currency_symbols[symbol] = iso_code
 
         reset_currency_symbol_regex
       end
 
       def unregister_currency_symbol(symbol)
-        currency_symbols.delete(symbol)
+        currency_symbols.delete(symbol.to_s.strip)
         reset_currency_symbol_regex
       end
 
@@ -65,6 +68,27 @@ module Monetize
 
       def reset_currency_symbol_regex
         @@currency_symbol_regex = nil
+      end
+
+      private
+
+      def normalize_currency_symbol(symbol)
+        fail Monetize::ArgumentError, "Currency symbol must be a String" unless symbol.is_a?(String)
+
+        symbol = symbol.strip
+        fail Monetize::ArgumentError, "Currency symbol cannot be blank" if symbol.empty?
+
+        symbol
+      end
+
+      def normalize_iso_code(iso_code)
+        fail Monetize::ArgumentError, "ISO code must be a String or Symbol" unless iso_code.is_a?(String) || iso_code.is_a?(Symbol)
+
+        iso_code = iso_code.to_s.strip.upcase
+        fail Monetize::ArgumentError, "ISO code cannot be blank" if iso_code.empty?
+        fail Monetize::ArgumentError, "Unknown ISO code: #{iso_code}" unless Money::Currency.find(iso_code)
+
+        iso_code
       end
     end
 
