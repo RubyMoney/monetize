@@ -176,6 +176,10 @@ describe Monetize do
           expect('20.00 DKK'.to_money).to eq Money.new(20_00, 'DKK')
         end
 
+        it 'parses four-letter ISO codes' do
+          expect('20.00 USDC'.to_money).to eq Money.new(20_000_000, 'USDC')
+        end
+
         context 'with default currency' do
           before do
             Money.default_currency = Money::Currency.new('USD')
