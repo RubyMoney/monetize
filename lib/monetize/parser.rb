@@ -90,7 +90,7 @@ module Monetize
 
         iso_code = iso_code.to_s.strip.upcase
         fail Monetize::ArgumentError, "ISO code cannot be blank" if iso_code.empty?
-        fail Monetize::ArgumentError, "Unknown ISO code: #{iso_code}" unless Money::Currency.find(iso_code)
+        fail Money::Currency::UnknownCurrency, "Unknown ISO code: #{iso_code}" unless Money::Currency.find(iso_code)
 
         iso_code
       end

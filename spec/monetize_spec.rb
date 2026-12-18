@@ -260,11 +260,12 @@ describe Monetize do
           end
 
           it "raises when the ISO code is unknown" do
-            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("S/", "XXX") }.to raise_error(Money::Currency::UnknownCurrency)
+            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Money::Currency::UnknownCurrency)
           end
 
           it "leaves the registry unchanged when registration fails" do
-            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Money::Currency::UnknownCurrency)
 
             expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "USD")
           end
