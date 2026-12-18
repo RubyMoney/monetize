@@ -2,7 +2,7 @@ module Monetize
   class Parser
     MULTIPLIER_SUFFIXES = { 'K' => 3, 'M' => 6, 'B' => 9, 'T' => 12 }
     MULTIPLIER_SUFFIXES.default = 0
-    MULTIPLIER_REGEXP = /^(.*?\d)(#{MULTIPLIER_SUFFIXES.keys.join('|')})\b([^\d]*)$/i
+    MULTIPLIER_REGEXP = /^(.*?\d)(#{Regexp.union(MULTIPLIER_SUFFIXES.keys).source})\b([^\d]*)$/i
 
     DEFAULT_DECIMAL_MARK = '.'.freeze
     DEFAULT_MINOR = "00".freeze
