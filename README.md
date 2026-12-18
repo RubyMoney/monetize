@@ -43,6 +43,17 @@ Monetize.parse("£100") == Money.new(100_00, "GBP")
 "€100".to_money == Money.new(100_00, "EUR")
 ```
 
+Custom currency symbols can also be registered. To use them during parsing, set `Monetize.assume_from_symbol = true`:
+
+```ruby
+Monetize.parse("S/19.90") == Money.new(19_90, "USD")
+
+Monetize.assume_from_symbol = true
+Monetize.register_currency_symbol("S/", "PEN")
+
+Monetize.parse("S/19.90") == Money.new(19_90, "PEN")
+```
+
 Parsing can be improved where the input is not expected to contain fractional subunits.
 To do this, set `Monetize.expect_whole_subunits = true`
 
