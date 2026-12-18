@@ -18,7 +18,11 @@ Or install it yourself as:
 
 ## Usage
 
+When the input has no currency, `Money.default_currency` is used, so set it first:
+
 ```ruby
+Money.default_currency = "USD"
+
 Monetize.parse("USD 100")    == Money.new(100_00, "USD")
 Monetize.parse("EUR 100")    == Money.new(100_00, "EUR")
 Monetize.parse("GBP 100")    == Money.new(100_00, "GBP")
@@ -32,7 +36,7 @@ Monetize.parse("5T")         == Money.new(5_000_000_000_000_00, "USD")
 "100".to_money == Money.new(100_00, "USD")
 ```
 
-Optionally, enable the ability to assume the currency from a passed symbol. Otherwise, currency symbols will be ignored, and USD used as the default currency:
+Optionally, enable the ability to assume the currency from a passed symbol. Otherwise, currency symbols will be ignored, and `Money.default_currency` (USD in these examples) used:
 
 ```ruby
 Monetize.parse("£100") == Money.new(100_00, "USD")
@@ -41,6 +45,17 @@ Monetize.assume_from_symbol = true
 
 Monetize.parse("£100") == Money.new(100_00, "GBP")
 "€100".to_money == Money.new(100_00, "EUR")
+```
+
+Custom currency symbols can also be registered. To use them during parsing, set `Monetize.assume_from_symbol = true`:
+
+```ruby
+Monetize.parse("S/19.90") == Money.new(19_90, "USD")
+
+Monetize.assume_from_symbol = true
+Monetize.register_currency_symbol("S/", "PEN")
+
+Monetize.parse("S/19.90") == Money.new(19_90, "PEN")
 ```
 
 Parsing can be improved where the input is not expected to contain fractional subunits.

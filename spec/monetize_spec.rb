@@ -2,6 +2,14 @@ require 'spec_helper'
 require 'monetize'
 
 describe Monetize do
+  def with_assume_from_symbol(value)
+    previous = Monetize.assume_from_symbol
+    Monetize.assume_from_symbol = value
+    yield
+  ensure
+    Monetize.assume_from_symbol = previous
+  end
+
   bar = <<-JSON
     {
       "priority": 1,
@@ -54,60 +62,94 @@ describe Monetize do
           Monetize.assume_from_symbol = false
         end
 
-        Monetize::Parser::CURRENCY_SYMBOLS.each_pair do |symbol, iso_code|
+        Monetize::Parser.currency_symbols.each_pair do |symbol, iso_code|
           context iso_code do
             let(:currency) { Money::Currency.find(iso_code) }
             let(:amount) { 5_95 }
             let(:amount_in_units) { amount.to_f / currency.subunit_to_unit }
 
-            it 'ensures correct amount calculations for test' do
+            it "ensures correct amount calculations for test" do
               expect(amount_in_units * currency.subunit_to_unit).to eq(amount)
             end
 
-            it "parses formatted inputs with #{iso_code} passed as a symbol" do
-              expect(Monetize.parse("#{symbol}#{amount_in_units}")).to eq Money.new(amount, iso_code)
-            end
+            context "currency symbol (#{symbol})" do
+              around { |example| with_assume_from_symbol(true, &example) }
 
-            it "parses formatted inputs with #{iso_code} symbol is after the amount" do
-              expect(Monetize.parse("#{amount_in_units}#{symbol}")).to eq Money.new(amount, iso_code)
-            end
-
-            context 'prefix' do
-              it 'parses formatted inputs with plus sign and currency as a symbol' do
-                expect(Monetize.parse("+#{symbol}#{amount_in_units}")).to eq Money.new(amount, iso_code)
+              it "parses formatted inputs with #{iso_code} passed as a symbol" do
+                expect(Monetize.parse("#{symbol}#{amount_in_units}")).to eq Money.new(amount, iso_code)
               end
 
-              it 'parses formatted inputs with minus sign and currency as a symbol' do
-                expect(Monetize.parse("-#{symbol}#{amount_in_units}")).to eq Money.new(-amount, iso_code)
+              it "parses formatted inputs with #{iso_code} symbol is after the amount" do
+                expect(Monetize.parse("#{amount_in_units}#{symbol}")).to eq Money.new(amount, iso_code)
+              end
+
+              context "prefix" do
+                it "parses formatted inputs with plus sign and currency as a symbol" do
+                  expect(Monetize.parse("+#{symbol}#{amount_in_units}")).to eq Money.new(amount, iso_code)
+                end
+
+                it "parses formatted inputs with minus sign and currency as a symbol" do
+                  expect(Monetize.parse("-#{symbol}#{amount_in_units}")).to eq Money.new(-amount, iso_code)
+                end
+              end
+
+              context "postfix" do
+                it "parses formatted inputs with currency symbol and postfix minus sign" do
+                  expect(Monetize.parse("#{symbol}#{amount_in_units}-")).to eq Money.new(-amount, iso_code)
+                end
+
+                it "parses formatted inputs with currency symbol and postfix plus sign" do
+                  expect(Monetize.parse("#{symbol}#{amount_in_units}+")).to eq Money.new(amount, iso_code)
+                end
+              end
+
+              context "amount suffixes" do
+                it "parses formatted inputs with amounts given with suffixes" do
+                  expect(Monetize.parse("#{symbol}1.26K")).to eq Money.new(1_260 * currency.subunit_to_unit, iso_code)
+                  expect(Monetize.parse("#{symbol}126.36M")).to eq Money.new(126_360_000 * currency.subunit_to_unit, iso_code)
+                  expect(Monetize.parse("#{symbol}.45B")).to eq Money.new(450_000_000 * currency.subunit_to_unit, iso_code)
+                  expect(Monetize.parse("-#{symbol}2.45B")).to eq Money.new(-2_450_000_000 * currency.subunit_to_unit, iso_code)
+                  expect(Monetize.parse("#{symbol}1.65T")).to eq Money.new(1_650_000_000_000 * currency.subunit_to_unit, iso_code)
+                end
+              end
+
+              it "parses formatted inputs with symbol and surrounding spaces" do
+                expect(Monetize.parse(" #{symbol}#{amount_in_units} ")).to eq Money.new(amount, iso_code)
+              end
+
+              it "parses formatted inputs without currency detection when overridden" do
+                expect(Monetize.parse("#{symbol}5.95", nil, assume_from_symbol: false)).to eq Money.new(amount, 'USD')
               end
             end
 
-            context 'postfix' do
-              it 'parses formatted inputs with currency symbol and postfix minus sign' do
-                expect(Monetize.parse("#{symbol}#{amount_in_units}-")).to eq Money.new(-amount, iso_code)
+            context "iso code (#{iso_code})" do
+              around { |example| with_assume_from_symbol(false, &example) }
+
+              it "detects the code on the left" do
+                expect(Monetize.parse("#{iso_code} #{amount_in_units}")).to eq Money.new(amount, iso_code)
               end
 
-              it 'parses formatted inputs with currency symbol and postfix plus sign' do
-                expect(Monetize.parse("#{symbol}#{amount_in_units}+")).to eq Money.new(amount, iso_code)
+              it "detects the code on the right" do
+                expect(Monetize.parse("#{amount_in_units} #{iso_code}")).to eq Money.new(amount, iso_code)
               end
-            end
 
-            context 'amount suffixes' do
-              it 'parses formatted inputs with amounts given with suffixes' do
-                expect(Monetize.parse("#{symbol}1.26K")).to eq Money.new(1_260 * currency.subunit_to_unit, iso_code)
-                expect(Monetize.parse("#{symbol}126.36M")).to eq Money.new(126_360_000 * currency.subunit_to_unit, iso_code)
-                expect(Monetize.parse("#{symbol}.45B")).to eq Money.new(450_000_000 * currency.subunit_to_unit, iso_code)
-                expect(Monetize.parse("-#{symbol}2.45B")).to eq Money.new(-2_450_000_000 * currency.subunit_to_unit, iso_code)
-                expect(Monetize.parse("#{symbol}1.65T")).to eq Money.new(1_650_000_000_000 * currency.subunit_to_unit, iso_code)
+              it "detects the code without a space before the amount" do
+                expect(Monetize.parse("#{iso_code}#{amount_in_units}")).to eq Money.new(amount, iso_code)
+                expect(Monetize.parse("#{iso_code}1.26K")).to eq Money.new(1_260 * currency.subunit_to_unit, iso_code)
               end
-            end
 
-            it 'parses formatted inputs with symbol and surrounding spaces' do
-              expect(Monetize.parse(" #{symbol}#{amount_in_units} ")).to eq Money.new(amount, iso_code)
-            end
+              it "detects a negative amount" do
+                expect(Monetize.parse("-#{amount_in_units} #{iso_code}")).to eq Money.new(-amount, iso_code)
+              end
 
-            it 'parses formatted inputs without currency detection when overridden' do
-              expect(Monetize.parse("#{symbol}5.95", nil, assume_from_symbol: false)).to eq Money.new(amount, 'USD')
+              it "works with a multiplier" do
+                expect(Monetize.parse("#{iso_code} 1.26K")).to eq Money.new(1_260 * currency.subunit_to_unit, iso_code)
+                expect(Monetize.parse("1.26K #{iso_code}")).to eq Money.new(1_260 * currency.subunit_to_unit, iso_code)
+              end
+
+              it "takes the code over the symbol" do
+                expect(Monetize.parse("#{symbol}#{amount_in_units} #{iso_code}")).to eq Money.new(amount, iso_code)
+              end
             end
           end
         end
@@ -130,6 +172,102 @@ describe Monetize do
           it 'ignores the ambiguous kr symbol' do
             # Could mean either of DKK, EEK, ISK, NOK, SEK
             expect(Monetize.parse('kr9.99')).to eq Money.new(999, 'USD')
+          end
+        end
+
+        context "registered custom symbols and unregistering" do
+          after { Monetize.reset_currency_symbols! }
+
+          it "parses registered custom currency symbol" do
+            Monetize.register_currency_symbol("S/", "PEN")
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+          end
+
+          it "overrides existing currency symbol when registering" do
+            Monetize.register_currency_symbol("€", "USD")
+
+            expect(Monetize.parse("€19.90")).to eq Money.new(1990, "USD")
+          end
+
+          it "registers currency symbol before currency_symbols is accessed" do
+            Monetize::Parser.class_variable_set(:@@currency_symbols, nil)
+
+            expect {
+              Monetize.register_currency_symbol("S/", "PEN")
+            }.not_to raise_error
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+          end
+
+          it "unregisters custom currency symbol" do
+            Monetize.register_currency_symbol("S/", "PEN")
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+
+            Monetize.unregister_currency_symbol("S/")
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "USD")
+          end
+
+          it "unregisters existing currency symbol" do
+            Monetize.unregister_currency_symbol("€")
+
+            expect(Monetize.parse("€19.90")).to eq Money.new(1990, "USD")
+          end
+
+          it "unregisters non-registered currency symbol without errors" do
+            expect {
+              Monetize.unregister_currency_symbol("XYZ")
+            }.not_to raise_error
+          end
+
+          it "resets currency symbols to original set" do
+            Monetize.register_currency_symbol("S/", "PEN")
+            Monetize.unregister_currency_symbol("€")
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+            expect(Monetize.parse("€19.90")).to eq Money.new(1990, "USD")
+
+            Monetize.reset_currency_symbols!
+
+            expect(Monetize.parse("€19.90")).to eq Money.new(1990, "EUR")
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "USD")
+          end
+
+          it "strips surrounding whitespace from the symbol and normalizes the ISO code" do
+            Monetize.register_currency_symbol("  S/ ", "pen")
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+          end
+
+          it "accepts a symbol as the ISO code" do
+            Monetize.register_currency_symbol("S/", :PEN)
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "PEN")
+          end
+
+          it "raises when the symbol is nil or blank" do
+            expect { Monetize.register_currency_symbol(nil, "PEN") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("", "PEN") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("   ", "PEN") }.to raise_error(Monetize::ArgumentError)
+          end
+
+          it "raises when the ISO code is nil or blank" do
+            expect { Monetize.register_currency_symbol("S/", nil) }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("S/", "") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("S/", "   ") }.to raise_error(Monetize::ArgumentError)
+          end
+
+          it "raises when the ISO code is unknown" do
+            expect { Monetize.register_currency_symbol("S/", "XXX") }.to raise_error(Money::Currency::UnknownCurrency)
+            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Money::Currency::UnknownCurrency)
+          end
+
+          it "leaves the registry unchanged when registration fails" do
+            expect { Monetize.register_currency_symbol("S/", "XXXX") }.to raise_error(Money::Currency::UnknownCurrency)
+
+            expect(Monetize.parse("S/19.90")).to eq Money.new(1990, "USD")
           end
         end
       end
@@ -172,7 +310,7 @@ describe Monetize do
         end
 
         it 'parses currency not in CURRENCY_SYMBOLS given as ISO code' do
-          expect(Monetize::Parser::CURRENCY_SYMBOLS).to_not have_value('DKK')
+          expect(Monetize::Parser.currency_symbols).to_not have_value('DKK')
           expect('20.00 DKK'.to_money).to eq Money.new(20_00, 'DKK')
         end
 
@@ -233,6 +371,26 @@ describe Monetize do
       expect(Monetize.parse('-kr.10', 'DKK')).to eq Money.new(-10_00, 'DKK')
       expect(Monetize.parse('NPR Rs.10')).to eq Money.new(10_00, 'NPR')
       expect(Monetize.parse('-Rs.1,500', 'NPR')).to eq Money.new(-1_500_00, 'NPR')
+    end
+
+    it "removes a currency symbol before reading a multiplier suffix" do
+      expect(Monetize.parse("B/.1.5B", "PAB")).to eq Money.new(1_500_000_000_00, "PAB")
+      expect(Monetize.parse("1.5BB/.", "PAB")).to eq Money.new(1_500_000_000_00, "PAB")
+    end
+
+    context "registered symbol that ends in a multiplier letter" do
+      before { Monetize.register_currency_symbol("B/.", "PAB") }
+      after { Monetize.reset_currency_symbols! }
+
+      it "detects the symbol before a multiplier suffix" do
+        expect(Monetize.parse("B/.10", nil, assume_from_symbol: true)).to eq Money.new(10_00, "PAB")
+        expect(Monetize.parse("10B/.", nil, assume_from_symbol: true)).to eq Money.new(10_00, "PAB")
+      end
+
+      it "detects the symbol with a multiplier suffix" do
+        expect(Monetize.parse("B/.1.5B", nil, assume_from_symbol: true)).to eq Money.new(1_500_000_000_00, "PAB")
+        expect(Monetize.parse("1.5B B/.", nil, assume_from_symbol: true)).to eq Money.new(1_500_000_000_00, "PAB")
+      end
     end
 
     it 'returns nil if input is a price range' do
