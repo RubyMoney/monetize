@@ -372,6 +372,26 @@ describe Monetize do
       expect(Monetize.parse('-Rs.1,500', 'NPR')).to eq Money.new(-1_500_00, 'NPR')
     end
 
+    it "removes a currency symbol before reading a multiplier suffix" do
+      expect(Monetize.parse("B/.1.5B", "PAB")).to eq Money.new(1_500_000_000_00, "PAB")
+      expect(Monetize.parse("1.5BB/.", "PAB")).to eq Money.new(1_500_000_000_00, "PAB")
+    end
+
+    context "registered symbol that ends in a multiplier letter" do
+      before { Monetize.register_currency_symbol("B/.", "PAB") }
+      after { Monetize.reset_currency_symbols! }
+
+      it "detects the symbol before a multiplier suffix" do
+        expect(Monetize.parse("B/.10", nil, assume_from_symbol: true)).to eq Money.new(10_00, "PAB")
+        expect(Monetize.parse("10B/.", nil, assume_from_symbol: true)).to eq Money.new(10_00, "PAB")
+      end
+
+      it "detects the symbol with a multiplier suffix" do
+        expect(Monetize.parse("B/.1.5B", nil, assume_from_symbol: true)).to eq Money.new(1_500_000_000_00, "PAB")
+        expect(Monetize.parse("1.5B B/.", nil, assume_from_symbol: true)).to eq Money.new(1_500_000_000_00, "PAB")
+      end
+    end
+
     it 'returns nil if input is a price range' do
       expect(Monetize.parse('$5.95-10.95')).to be_nil
       expect(Monetize.parse('$5.95 - 10.95')).to be_nil

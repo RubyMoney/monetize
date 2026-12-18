@@ -63,7 +63,11 @@ module Monetize
       end
 
       def currency_symbol_regex
-        @@currency_symbol_regex ||= /(?<![A-Z])(#{currency_symbols.keys.map { |key| Regexp.escape(key) }.join('|')})(?![A-Z])/i
+        @@currency_symbol_regex ||= begin
+          sorted = currency_symbols.keys.sort_by { |key| -key.length }
+
+          /(?<![A-Za-z])(#{Regexp.union(sorted).source})(?![A-Za-z])/
+        end
       end
 
       def reset_currency_symbol_regex
@@ -99,10 +103,10 @@ module Monetize
     end
 
     def parse
-      multiplier_exp, input = extract_multiplier
+      input = remove_currency_symbol
+      multiplier_exp, input = extract_multiplier(input)
 
-      num = remove_currency_symbol(input).gsub(/[^\d.,'-]+/, '')
-
+      num = input.gsub(/[^\d.,'-]+/, "")
       negative, num = extract_sign(num)
 
       amount = to_big_decimal(normalize_number(num))
@@ -143,13 +147,16 @@ module Monetize
     end
 
     def compute_currency_from_iso_code
-      Money::Currency.find(input[/[A-Z]{3,4}/])
+      Money::Currency.find(input[/[A-Z]{4}/]) ||
+        Money::Currency.find(input[/[A-Z]{3}/])
     end
 
     def compute_currency_from_symbol
-      match = input.match(self.class.currency_symbol_regex)
+      self.class.currency_symbols[matched_symbol] if matched_symbol
+    end
 
-      self.class.currency_symbols[match.to_s] if match
+    def matched_symbol
+      @matched_symbol ||= input[self.class.currency_symbol_regex, 1]
     end
 
     def assume_from_symbol?
@@ -170,11 +177,11 @@ module Monetize
 
     # Symbols such as "Rs." or "kr." contain a dot, which must not be kept as
     # a decimal mark when the symbol does not start the input (e.g. "-Rs.10").
-    def remove_currency_symbol(value)
-      symbol = currency.symbol
-      return value if symbol.nil? || symbol.empty?
+    def remove_currency_symbol
+      symbol = matched_symbol || currency.symbol
+      return input if symbol.nil? || symbol.empty?
 
-      value.gsub(symbol, '')
+      input.gsub(symbol, "")
     end
 
     def remove_separator(num, separator)
@@ -238,13 +245,14 @@ module Monetize
       ["#{possible_major}#{possible_minor}", DEFAULT_MINOR]
     end
 
-    def extract_multiplier
-      if (matches = MULTIPLIER_REGEXP.match(input))
+    def extract_multiplier(value)
+      if (matches = MULTIPLIER_REGEXP.match(value))
         multiplier_suffix = matches[2].upcase
-        [MULTIPLIER_SUFFIXES[multiplier_suffix], "#{$1}#{$3}"]
-      else
-        [0, input]
+
+        return [MULTIPLIER_SUFFIXES[multiplier_suffix], "#{$1}#{$3}"]
       end
+
+      [0, value]
     end
 
     def extract_sign(input)
