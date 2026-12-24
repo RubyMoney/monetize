@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix parsing of four-letter ISO codes. `Monetize.parse('20.00 USDC')` returned 20.00 USD instead of 20.00 USDC.
 - Fix parsing when a currency symbol containing a dot does not start the input. `Monetize.parse('-Rs.1,500', 'NPR')` returned -1.50 NPR instead of -1,500.00 NPR.
+- Fix parsing of negative amounts written with a Unicode minus sign (U+2212). `Monetize.parse('−$5.95')` returned 5.95 USD instead of -5.95 USD.
 
 ## 2.0.1
 - Fix parsing of ISO codes not in `Monetize::Parser::CURRENCY_SYMBOLS`. `Monetize.parse('20.00 DKK')` returned 20.00 in the default currency instead of 20.00 DKK.

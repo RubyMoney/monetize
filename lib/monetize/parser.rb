@@ -34,6 +34,10 @@ module Monetize
     MULTIPLIER_SUFFIXES.default = 0
     MULTIPLIER_REGEXP = Regexp.new(format('^(.*?\d)(%s)\b([^\d]*)$', MULTIPLIER_SUFFIXES.keys.join('|')), 'i')
 
+    # U+2212, which some locales use for negative amounts instead of a hyphen.
+    MINUS_SIGN = "\u2212".freeze
+    private_constant :MINUS_SIGN
+
     DEFAULT_DECIMAL_MARK = '.'.freeze
     DEFAULT_MINOR = "00".freeze
     private_constant :DEFAULT_MINOR
@@ -47,7 +51,7 @@ module Monetize
     def parse
       multiplier_exp, input = extract_multiplier
 
-      num = remove_currency_symbol(input).gsub(/[^\d.,'-]+/, '')
+      num = normalize_minus_sign(remove_currency_symbol(input)).gsub(/[^\d.,'-]+/, '')
 
       negative, num = extract_sign(num)
 
@@ -118,6 +122,11 @@ module Monetize
       return value if symbol.nil? || symbol.empty?
 
       value.gsub(symbol, '')
+    end
+
+    # Other encodings are left alone, as String#tr raises when they are mixed.
+    def normalize_minus_sign(value)
+      value.encoding == MINUS_SIGN.encoding ? value.tr(MINUS_SIGN, '-') : value
     end
 
     def remove_separator(num, separator)

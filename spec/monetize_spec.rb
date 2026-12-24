@@ -255,6 +255,19 @@ describe Monetize do
       expect(Monetize.parse('$5.95-')).to eq five_ninety_five
     end
 
+    it 'handles negative inputs with a Unicode minus sign' do
+      five_ninety_five = Money.new(-595, 'USD')
+
+      expect(Monetize.parse("$\u22125.95")).to eq five_ninety_five
+      expect(Monetize.parse("\u2212$5.95")).to eq five_ninety_five
+      expect(Monetize.parse("$5.95\u2212")).to eq five_ninety_five
+      expect(Monetize.parse("\u22121\u00A0234,50 kr", 'SEK')).to eq Money.new(-123_450, 'SEK')
+    end
+
+    it 'handles inputs that are not in UTF-8' do
+      expect(Monetize.parse("\u20AC5.95".encode('ISO-8859-15'), 'USD')).to eq Money.new(595, 'USD')
+    end
+
     it 'returns nil when unable to detect polarity' do
       expect(Monetize.parse('-$5.95-')).to be_nil
     end
