@@ -487,6 +487,42 @@ describe Monetize do
       end
     end
 
+    context "registered symbol that ends with a dot" do
+      after { Monetize.reset_currency_symbols! }
+
+      {
+        "Rs." => "INR",
+        "din." => "RSD",
+        "S/." => "PEN",
+        "Fr." => "CHF"
+      }.each do |symbol, iso_code|
+        it "detects #{symbol} for #{iso_code} and does not read its dot as a decimal mark" do
+          Monetize.register_currency_symbol(symbol, iso_code)
+
+          expect(Monetize.parse("#{symbol}10", nil, assume_from_symbol: true)).to eq Money.new(10_00, iso_code)
+          expect(Monetize.parse("#{symbol} 10", nil, assume_from_symbol: true)).to eq Money.new(10_00, iso_code)
+          expect(Monetize.parse("10 #{symbol}", nil, assume_from_symbol: true)).to eq Money.new(10_00, iso_code)
+          expect(Monetize.parse("-#{symbol}1500", nil, assume_from_symbol: true)).to eq Money.new(-1_500_00, iso_code)
+        end
+      end
+
+      it "removes the longest of S/ and S/. first" do
+        Monetize.register_currency_symbol("S/", "PEN")
+        Monetize.register_currency_symbol("S/.", "PEN")
+
+        expect(Monetize.parse("S/.10", nil, assume_from_symbol: true)).to eq Money.new(10_00, "PEN")
+        expect(Monetize.parse("S/10", nil, assume_from_symbol: true)).to eq Money.new(10_00, "PEN")
+      end
+    end
+
+    context "ISO code that contains another currency's code" do
+      it "reads EUR inside EURO as the currency code" do
+        expect(Monetize.parse("10 EURO")).to eq Money.new(10_00, "EUR")
+        expect(Monetize.parse("10 EURO", "EUR")).to eq Money.new(10_00, "EUR")
+        expect(Monetize.parse("10 EURO", nil, assume_from_symbol: true)).to eq Money.new(10_00, "EUR")
+      end
+    end
+
     it 'returns nil if input is a price range' do
       expect(Monetize.parse('$5.95-10.95')).to be_nil
       expect(Monetize.parse('$5.95 - 10.95')).to be_nil
