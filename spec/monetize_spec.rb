@@ -253,6 +253,18 @@ describe Monetize do
             expect { Monetize.register_currency_symbol("   ", "PEN") }.to raise_error(Monetize::ArgumentError)
           end
 
+          it "raises when the symbol is not valid UTF-8" do
+            expect { Monetize.register_currency_symbol("€".b, "EUR") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("\xE2\x82".dup, "EUR") }.to raise_error(Monetize::ArgumentError)
+            expect { Monetize.register_currency_symbol("€".encode("UTF-16LE"), "EUR") }.to raise_error(Monetize::ArgumentError)
+          end
+
+          it "keeps parsing after a symbol that is not valid UTF-8 is rejected" do
+            expect { Monetize.register_currency_symbol("€".b, "EUR") }.to raise_error(Monetize::ArgumentError)
+
+            expect(Monetize.parse("€10")).to eq Money.new(10_00, "EUR")
+          end
+
           it "raises when the ISO code is nil or blank" do
             expect { Monetize.register_currency_symbol("S/", nil) }.to raise_error(Monetize::ArgumentError)
             expect { Monetize.register_currency_symbol("S/", "") }.to raise_error(Monetize::ArgumentError)
@@ -439,6 +451,24 @@ describe Monetize do
       it "reads the multiplier when the currency argument's symbol is K" do
         expect(Monetize.parse("10K", "ZMW", assume_from_symbol: true)).to eq Money.new(10_000_00, "ZMW")
         expect(Monetize.parse("K10K", "ZMW", assume_from_symbol: true)).to eq Money.new(10_000_00, "ZMW")
+      end
+    end
+
+    context "input in an encoding that is not compatible with the symbols" do
+      it "keeps the given currency and skips its symbol" do
+        expect(Monetize.parse("10€".b, "EUR")).to eq Money.new(10_00, "EUR")
+        expect(Monetize.parse("€10K".b, "EUR")).to eq Money.new(10_000_00, "EUR")
+        expect(Monetize.parse("-€1,500.50".b, "EUR")).to eq Money.new(-1_500_50, "EUR")
+        expect(Monetize.parse("Rs.10 €".b, "NPR")).to eq Money.new(10_00, "NPR")
+      end
+
+      it "falls back to the default currency when none is given" do
+        expect(Monetize.parse("€10".b)).to eq Money.new(10_00, "USD")
+        expect(Monetize.parse("€10".b, nil, assume_from_symbol: true)).to eq Money.new(10_00, "USD")
+      end
+
+      it "parses input with ASCII symbols" do
+        expect(Monetize.parse("$10".b, nil, assume_from_symbol: true)).to eq Money.new(10_00, "USD")
       end
     end
 

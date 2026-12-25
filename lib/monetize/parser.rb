@@ -84,6 +84,10 @@ module Monetize
       def normalize_currency_symbol(symbol)
         fail Monetize::ArgumentError, "Currency symbol must be a String" unless symbol.is_a?(String)
 
+        unless symbol.encoding == Encoding::UTF_8 && symbol.valid_encoding?
+          fail Monetize::ArgumentError, "Currency symbol must be valid UTF-8"
+        end
+
         symbol = symbol.strip
         fail Monetize::ArgumentError, "Currency symbol cannot be blank" if symbol.empty?
 
@@ -162,7 +166,11 @@ module Monetize
 
     def matched_symbol
       unless defined?(@matched_symbol)
-        @matched_symbol = input[self.class.currency_symbol_regex, 1]
+        @matched_symbol = begin
+          input[self.class.currency_symbol_regex, 1]
+        rescue Encoding::CompatibilityError
+          nil
+        end
       end
 
       @matched_symbol
@@ -193,6 +201,9 @@ module Monetize
     #
     # Blank symbols (e.g. XBA) and symbols that are a single multiplier letter
     # (e.g. ZMW's "K") are not removed, so that "10K" still gets its multiplier.
+    #
+    # A symbol whose encoding is not compatible with the input (e.g. "€" in a
+    # binary string) is skipped.
     def remove_currency_symbol
       symbols = [matched_symbol, currency.symbol].uniq
 
@@ -206,6 +217,8 @@ module Monetize
       longest, shortest = symbols.sort_by { |symbol| -symbol.size }
 
       input.gsub(longest, "").gsub(shortest, "")
+    rescue Encoding::CompatibilityError
+      input
     end
 
     def multiplier_symbol?(symbol)
