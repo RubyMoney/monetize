@@ -64,9 +64,14 @@ module Monetize
 
       def currency_symbol_regex
         @@currency_symbol_regex ||= begin
-          sorted = currency_symbols.keys.sort_by { |key| -key.length }
+          sorted = currency_symbols.keys.sort_by { |key| -key.size }
+          alternatives = sorted.map do |symbol|
+            next Regexp.escape(symbol) unless MULTIPLIER_SUFFIXES.key?(symbol.upcase)
 
-          /(?<![A-Za-z])(#{Regexp.union(sorted).source})(?![A-Za-z])/
+            "(?<!\\d)#{Regexp.escape(symbol)}"
+          end
+
+          /(?<![A-Za-z])(#{alternatives.join("|")})(?![A-Za-z])/
         end
       end
 
@@ -156,7 +161,11 @@ module Monetize
     end
 
     def matched_symbol
-      @matched_symbol ||= input[self.class.currency_symbol_regex, 1]
+      unless defined?(@matched_symbol)
+        @matched_symbol = input[self.class.currency_symbol_regex, 1]
+      end
+
+      @matched_symbol
     end
 
     def assume_from_symbol?
@@ -175,13 +184,32 @@ module Monetize
       negative ? amount * -1 : amount
     end
 
-    # Symbols such as "Rs." or "kr." contain a dot, which must not be kept as
-    # a decimal mark when the symbol does not start the input (e.g. "-Rs.10").
+    # Removes the currency symbols from the input before the amount is parsed.
+    #
+    # Two symbols can be present: the one matched in the input (which may belong
+    # to another currency, e.g. "$" in "Rs.10 $") and the one of the target
+    # currency. Both are removed, longest first, so that "Rs." is not left behind
+    # with its dot read as a decimal mark (e.g. "-Rs.10" or "Rs.10 $").
+    #
+    # Blank symbols (e.g. XBA) and symbols that are a single multiplier letter
+    # (e.g. ZMW's "K") are not removed, so that "10K" still gets its multiplier.
     def remove_currency_symbol
-      symbol = matched_symbol || currency.symbol
-      return input if symbol.nil? || symbol.empty?
+      symbols = [matched_symbol, currency.symbol].uniq
 
-      input.gsub(symbol, "")
+      symbols.reject! do |symbol|
+        symbol.nil? || symbol.strip.empty? || multiplier_symbol?(symbol)
+      end
+
+      return input if symbols.empty?
+      return input.gsub(symbols.first, "") if symbols.one?
+
+      longest, shortest = symbols.sort_by { |symbol| -symbol.size }
+
+      input.gsub(longest, "").gsub(shortest, "")
+    end
+
+    def multiplier_symbol?(symbol)
+      MULTIPLIER_SUFFIXES.key?(symbol.upcase)
     end
 
     def remove_separator(num, separator)

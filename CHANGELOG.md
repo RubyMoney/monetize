@@ -8,6 +8,7 @@
 - Fix parsing of currency symbols that end in a multiplier letter (K, M, B, or T). `Monetize.parse('10B/.', 'PAB')` returned 10,000,000,000.00 PAB instead of 10.00 PAB.
 - Fix parsing of four-letter ISO codes. `Monetize.parse('20.00 USDC')` returned 20.00 USD instead of 20.00 USDC.
 - Fix parsing when a currency symbol containing a dot does not start the input. `Monetize.parse('-Rs.1,500', 'NPR')` returned -1.50 NPR instead of -1,500.00 NPR.
+- Fix removing currency symbols when a matched symbol is also present. `Monetize.parse('Rs.10 $', 'NPR')` returned 0.10 NPR instead of 10.00 NPR. The currency symbol is now removed too, and a symbol that is only a multiplier letter (such as ZMW's `K`) is kept, so `Monetize.parse('10K', 'ZMW')` returns 10,000.00 ZMW.
 
 ## 2.0.1
 - Fix parsing of ISO codes not in `Monetize::Parser::CURRENCY_SYMBOLS`. `Monetize.parse('20.00 DKK')` returned 20.00 in the default currency instead of 20.00 DKK.

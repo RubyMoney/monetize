@@ -378,6 +378,70 @@ describe Monetize do
       expect(Monetize.parse("1.5BB/.", "PAB")).to eq Money.new(1_500_000_000_00, "PAB")
     end
 
+    describe "removing the currency symbol of every currency in the table" do
+      around { |example| with_assume_from_symbol(false, &example) }
+      after { Monetize.reset_currency_symbols! }
+
+      it "removes both the matched symbol and the currency symbol" do
+        expect(Monetize.parse!("Rs.10 $", "NPR")).to eq Money.new(10_00, "NPR")
+        expect(Monetize.parse!("-Rs.1,500 $", "NPR")).to eq Money.new(-1_500_00, "NPR")
+      end
+
+      it "removes the longest symbol first when a shorter symbol is a prefix of it" do
+        expect(Monetize.parse!("Rs. 10 R", "NPR")).to eq Money.new(10_00, "NPR")
+      end
+
+      Money::Currency.table.each_value do |currency|
+        iso_code = currency[:iso_code]
+        symbol = currency[:symbol].to_s
+        multiplier = Monetize::Parser::MULTIPLIER_SUFFIXES[symbol.upcase]
+
+        it "removes the #{symbol.inspect} symbol before the amount of #{iso_code}" do
+          expect(Monetize.parse!("#{symbol}10", iso_code)).to eq Money.from_amount(10, iso_code)
+        end
+
+        it "removes the #{symbol.inspect} symbol after the amount of #{iso_code}" do
+          expect(Monetize.parse!("10#{symbol}", iso_code)).to eq Money.from_amount(10 * 10**multiplier, iso_code)
+        end
+
+        it "reads a multiplier suffix with the #{symbol.inspect} symbol of #{iso_code} before or after it" do
+          expect(Monetize.parse!("#{symbol}10K", iso_code)).to eq Money.from_amount(10_000, iso_code)
+          expect(Monetize.parse!("10K #{symbol}", iso_code)).to eq Money.from_amount(10_000, iso_code)
+        end
+
+        it "detects a registered symbol for #{iso_code} with and without a multiplier suffix" do
+          registered = "§#{iso_code}"
+          Monetize.register_currency_symbol(registered, iso_code)
+
+          expect(Monetize.parse!("#{registered}10", nil, assume_from_symbol: true)).to eq Money.from_amount(10, iso_code)
+          expect(Monetize.parse!("10#{registered}", nil, assume_from_symbol: true)).to eq Money.from_amount(10, iso_code)
+          expect(Monetize.parse!("#{registered}10K", nil, assume_from_symbol: true)).to eq Money.from_amount(10_000, iso_code)
+        end
+      end
+    end
+
+    context "registered symbol that is also a multiplier letter" do
+      before { Monetize.register_currency_symbol("K", "ZMW") }
+      after { Monetize.reset_currency_symbols! }
+
+      it "reads a K directly after a digit as a multiplier, not as the symbol" do
+        expect(Monetize.parse("10K", nil, assume_from_symbol: true)).to eq Money.new(10_000_00, "USD")
+        expect(Monetize.parse("10K-", nil, assume_from_symbol: true)).to eq Money.new(-10_000_00, "USD")
+        expect(Monetize.parse("10K K", nil, assume_from_symbol: true)).to eq Money.new(10_000_00, "ZMW")
+        expect(Monetize.parse("K10K", nil, assume_from_symbol: true)).to eq Money.new(10_000_00, "ZMW")
+      end
+
+      it "removes the symbol when no digit comes directly before it" do
+        expect(Monetize.parse("K10", nil, assume_from_symbol: true)).to eq Money.new(10_00, "ZMW")
+        expect(Monetize.parse("10 K", nil, assume_from_symbol: true)).to eq Money.new(10_00, "ZMW")
+      end
+
+      it "reads the multiplier when the currency argument's symbol is K" do
+        expect(Monetize.parse("10K", "ZMW", assume_from_symbol: true)).to eq Money.new(10_000_00, "ZMW")
+        expect(Monetize.parse("K10K", "ZMW", assume_from_symbol: true)).to eq Money.new(10_000_00, "ZMW")
+      end
+    end
+
     context "registered symbol that ends in a multiplier letter" do
       before { Monetize.register_currency_symbol("B/.", "PAB") }
       after { Monetize.reset_currency_symbols! }
