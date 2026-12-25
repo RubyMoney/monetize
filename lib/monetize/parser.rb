@@ -1,5 +1,12 @@
 module Monetize
   class Parser
+    MULTIPLIER_SUFFIXES = { 'K' => 3, 'M' => 6, 'B' => 9, 'T' => 12 }
+    MULTIPLIER_SUFFIXES.default = 0
+    MULTIPLIER_REGEXP = /^(.*?\d)(#{Regexp.union(MULTIPLIER_SUFFIXES.keys).source})\b([^\d]*)$/i
+
+    DEFAULT_DECIMAL_MARK = '.'.freeze
+    DEFAULT_MINOR = "00".freeze
+
     CURRENCY_SYMBOLS = {
       '$'  => 'USD',
       '€'  => 'EUR',
@@ -26,17 +33,77 @@ module Monetize
       'S$' => 'SGD',
       'HK$'=> 'HKD',
       'NT$'=> 'TWD',
-      '₱'  => 'PHP',
-    }
+      '₱'  => 'PHP'
+    }.freeze
 
-    CURRENCY_SYMBOL_REGEX = /(?<![A-Z])(#{CURRENCY_SYMBOLS.keys.map { |key| Regexp.escape(key) }.join('|')})(?![A-Z])/i
-    MULTIPLIER_SUFFIXES = { 'K' => 3, 'M' => 6, 'B' => 9, 'T' => 12 }
-    MULTIPLIER_SUFFIXES.default = 0
-    MULTIPLIER_REGEXP = Regexp.new(format('^(.*?\d)(%s)\b([^\d]*)$', MULTIPLIER_SUFFIXES.keys.join('|')), 'i')
-
-    DEFAULT_DECIMAL_MARK = '.'.freeze
-    DEFAULT_MINOR = "00".freeze
     private_constant :DEFAULT_MINOR
+
+    class << self
+      def currency_symbols
+        @@currency_symbols ||= CURRENCY_SYMBOLS.dup
+      end
+
+      def register_currency_symbol(symbol, iso_code)
+        symbol = normalize_currency_symbol(symbol)
+        iso_code = normalize_iso_code(iso_code)
+
+        currency_symbols[symbol] = iso_code
+
+        reset_currency_symbol_regex
+      end
+
+      def unregister_currency_symbol(symbol)
+        currency_symbols.delete(symbol.to_s.strip)
+        reset_currency_symbol_regex
+      end
+
+      def reset_currency_symbols!
+        @@currency_symbols = nil
+        reset_currency_symbol_regex
+      end
+
+      def currency_symbol_regex
+        @@currency_symbol_regex ||= begin
+          sorted = currency_symbols.keys.sort_by { |key| -key.size }
+          alternatives = sorted.map do |symbol|
+            next Regexp.escape(symbol) unless MULTIPLIER_SUFFIXES.key?(symbol.upcase)
+
+            "(?<!\\d)#{Regexp.escape(symbol)}"
+          end
+
+          /(?<![A-Za-z])(#{alternatives.join("|")})(?![A-Za-z])/
+        end
+      end
+
+      def reset_currency_symbol_regex
+        @@currency_symbol_regex = nil
+      end
+
+      private
+
+      def normalize_currency_symbol(symbol)
+        fail Monetize::ArgumentError, "Currency symbol must be a String" unless symbol.is_a?(String)
+
+        unless symbol.encoding == Encoding::UTF_8 && symbol.valid_encoding?
+          fail Monetize::ArgumentError, "Currency symbol must be valid UTF-8"
+        end
+
+        symbol = symbol.strip
+        fail Monetize::ArgumentError, "Currency symbol cannot be blank" if symbol.empty?
+
+        symbol
+      end
+
+      def normalize_iso_code(iso_code)
+        fail Monetize::ArgumentError, "ISO code must be a String or Symbol" unless iso_code.is_a?(String) || iso_code.is_a?(Symbol)
+
+        iso_code = iso_code.to_s.strip.upcase
+        fail Monetize::ArgumentError, "ISO code cannot be blank" if iso_code.empty?
+        fail Money::Currency::UnknownCurrency, "Unknown ISO code: #{iso_code}" unless Money::Currency.find(iso_code)
+
+        iso_code
+      end
+    end
 
     def initialize(input, fallback_currency = Money.default_currency, options = {})
       @input = input.to_s.strip
@@ -45,10 +112,10 @@ module Monetize
     end
 
     def parse
-      multiplier_exp, input = extract_multiplier
+      input = remove_currency_symbol
+      multiplier_exp, input = extract_multiplier(input)
 
-      num = remove_currency_symbol(input).gsub(/[^\d.,'-]+/, '')
-
+      num = input.gsub(/[^\d.,'-]+/, "")
       negative, num = extract_sign(num)
 
       amount = to_big_decimal(normalize_number(num))
@@ -79,15 +146,34 @@ module Monetize
     end
 
     def parse_currency
-      computed_currency = nil
-      computed_currency = input[/[A-Z]{4}/]
-      computed_currency = input[/[A-Z]{2,3}/] unless Money::Currency.find(computed_currency)
-      computed_currency = nil unless Money::Currency.find(computed_currency)
-      computed_currency ||= compute_currency if assume_from_symbol?
+      computed_currency = compute_currency_from_iso_code
+      computed_currency ||= compute_currency_from_symbol if assume_from_symbol?
+      computed_currency ||= fallback_currency || Money.default_currency
 
-      found = computed_currency || fallback_currency || Money.default_currency
-      raise Money::Currency::UnknownCurrency unless found
-      found
+      raise Money::Currency::UnknownCurrency unless computed_currency
+
+      computed_currency
+    end
+
+    def compute_currency_from_iso_code
+      Money::Currency.find(input[/[A-Z]{4}/]) ||
+        Money::Currency.find(input[/[A-Z]{3}/])
+    end
+
+    def compute_currency_from_symbol
+      self.class.currency_symbols[matched_symbol] if matched_symbol
+    end
+
+    def matched_symbol
+      unless defined?(@matched_symbol)
+        @matched_symbol = begin
+          input[self.class.currency_symbol_regex, 1]
+        rescue Encoding::CompatibilityError
+          nil
+        end
+      end
+
+      @matched_symbol
     end
 
     def assume_from_symbol?
@@ -106,18 +192,37 @@ module Monetize
       negative ? amount * -1 : amount
     end
 
-    def compute_currency
-      match = input.match(CURRENCY_SYMBOL_REGEX)
-      CURRENCY_SYMBOLS[match.to_s] if match
+    # Removes the currency symbols from the input before the amount is parsed.
+    #
+    # Two symbols can be present: the one matched in the input (which may belong
+    # to another currency, e.g. "$" in "Rs.10 $") and the one of the target
+    # currency. Both are removed, longest first, so that "Rs." is not left behind
+    # with its dot read as a decimal mark (e.g. "-Rs.10" or "Rs.10 $").
+    #
+    # Blank symbols (e.g. XBA) and symbols that are a single multiplier letter
+    # (e.g. ZMW's "K") are not removed, so that "10K" still gets its multiplier.
+    #
+    # A symbol whose encoding is not compatible with the input (e.g. "€" in a
+    # binary string) is skipped.
+    def remove_currency_symbol
+      symbols = [matched_symbol, currency.symbol].uniq
+
+      symbols.reject! do |symbol|
+        symbol.nil? || symbol.strip.empty? || multiplier_symbol?(symbol)
+      end
+
+      return input if symbols.empty?
+      return input.gsub(symbols.first, "") if symbols.one?
+
+      longest, shortest = symbols.sort_by { |symbol| -symbol.size }
+
+      input.gsub(longest, "").gsub(shortest, "")
+    rescue Encoding::CompatibilityError
+      input
     end
 
-    # Symbols such as "Rs." or "kr." contain a dot, which must not be kept as
-    # a decimal mark when the symbol does not start the input (e.g. "-Rs.10").
-    def remove_currency_symbol(value)
-      symbol = currency.symbol
-      return value if symbol.nil? || symbol.empty?
-
-      value.gsub(symbol, '')
+    def multiplier_symbol?(symbol)
+      MULTIPLIER_SUFFIXES.key?(symbol.upcase)
     end
 
     def remove_separator(num, separator)
@@ -181,13 +286,14 @@ module Monetize
       ["#{possible_major}#{possible_minor}", DEFAULT_MINOR]
     end
 
-    def extract_multiplier
-      if (matches = MULTIPLIER_REGEXP.match(input))
+    def extract_multiplier(value)
+      if (matches = MULTIPLIER_REGEXP.match(value))
         multiplier_suffix = matches[2].upcase
-        [MULTIPLIER_SUFFIXES[multiplier_suffix], "#{$1}#{$3}"]
-      else
-        [0, input]
+
+        return [MULTIPLIER_SUFFIXES[multiplier_suffix], "#{$1}#{$3}"]
       end
+
+      [0, value]
     end
 
     def extract_sign(input)

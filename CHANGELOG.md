@@ -3,6 +3,15 @@
 ## Unreleased
 - Fix parsing of four-letter ISO codes. `Monetize.parse('20.00 USDC')` returned 20.00 USD instead of 20.00 USDC.
 - Fix parsing when a currency symbol containing a dot does not start the input. `Monetize.parse('-Rs.1,500', 'NPR')` returned -1.50 NPR instead of -1,500.00 NPR.
+- Add `Monetize.register_currency_symbol`, `Monetize.unregister_currency_symbol`, and `Monetize.reset_currency_symbols!` to customize currency symbols detected with `assume_from_symbol`.
+- Validate `register_currency_symbol` inputs: strips symbols, raises `Monetize::ArgumentError` for blank, non-string, or non-UTF-8 symbols, and raises `Money::Currency::UnknownCurrency` for unknown ISO codes.
+- **Breaking change**: Freeze `Monetize::Parser::CURRENCY_SYMBOLS` (mutating it raises `FrozenError`; use `register_currency_symbol` / `unregister_currency_symbol` instead).
+- **Breaking change**: Remove `Monetize::Parser::CURRENCY_SYMBOL_REGEX` (replaced by `Monetize::Parser.currency_symbol_regex`).
+- Fix parsing when a currency symbol containing uppercase letters precedes an ISO code (`Monetize.parse('HK$5.95 HKD')` now returns 5.95 HKD when `assume_from_symbol` is off).
+- Fix parsing of currency symbols ending in a multiplier letter (`K`, `M`, `B`, or `T`). `Monetize.parse('10B/.', 'PAB')` returned 10,000,000,000.00 PAB instead of 10.00 PAB.
+- Keep single multiplier-letter currency symbols (such as ZMW's `K`) so `Monetize.parse('10K', 'ZMW')` returns 10,000.00 ZMW. When registered with `assume_from_symbol`, they are not matched directly after a digit (`10K` uses the fallback currency; `K10` and `10 K` detect `ZMW`).
+- Stop matching two-letter uppercase sequences as ISO codes, since `Money::Currency.find` does not recognize them. `Monetize.parse('EU 20.00 EUR')` now returns 20.00 EUR instead of the default currency.
+- Fix `Encoding::CompatibilityError` when input encoding is incompatible with a currency symbol (e.g. `Monetize.parse("€10".b, "EUR")` or with `assume_from_symbol: true`) by skipping the incompatible symbol.
 
 ## 2.0.1
 - Fix parsing of ISO codes not in `Monetize::Parser::CURRENCY_SYMBOLS`. `Monetize.parse('20.00 DKK')` returned 20.00 in the default currency instead of 20.00 DKK.
