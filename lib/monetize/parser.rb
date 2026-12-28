@@ -107,8 +107,8 @@ module Monetize
     end
 
     def compute_currency
-      match = input.match(CURRENCY_SYMBOL_REGEX)
-      CURRENCY_SYMBOLS[match.to_s] if match
+      match = input[CURRENCY_SYMBOL_REGEX]
+      CURRENCY_SYMBOLS.find { |symbol, _| symbol.casecmp?(match) }&.last if match
     end
 
     # Symbols such as "Rs." or "kr." contain a dot, which must not be kept as
