@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fix `assume_from_symbol` ignoring symbols written in another letter case. `Monetize.parse('100 ZŁ', 'USD', assume_from_symbol: true)` returned 100.00 USD instead of 100.00 PLN.
 - Fix parsing of four-letter ISO codes. `Monetize.parse('20.00 USDC')` returned 20.00 USD instead of 20.00 USDC.
 - Fix parsing when a currency symbol containing a dot does not start the input. `Monetize.parse('-Rs.1,500', 'NPR')` returned -1.50 NPR instead of -1,500.00 NPR.
 

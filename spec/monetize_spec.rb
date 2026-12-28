@@ -158,6 +158,12 @@ describe Monetize do
         it 'parses formatted inputs with currency detection when overridden' do
           expect(Monetize.parse('£9.99', nil, assume_from_symbol: true)).to eq Money.new(999, 'GBP')
         end
+
+        it 'assumes the currency from a symbol written in another letter case' do
+          expect(Monetize.parse('100 ZŁ', 'USD', assume_from_symbol: true)).to eq Money.new(100_00, 'PLN')
+          expect(Monetize.parse('r$10', 'USD', assume_from_symbol: true)).to eq Money.new(10_00, 'BRL')
+          expect(Monetize.parse('hk$10', 'USD', assume_from_symbol: true)).to eq Money.new(10_00, 'HKD')
+        end
       end
 
       it 'should opt out by default' do
