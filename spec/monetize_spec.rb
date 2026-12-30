@@ -427,6 +427,19 @@ describe Monetize do
         expect(Monetize.parse('£10,00')).to eq Money.new(10_00, 'GBP')
         expect(Monetize.parse('£10.00')).to eq Money.new(10_00, 'GBP')
       end
+
+      it "handles repeated thousands separators" do
+        expect(Monetize.parse('6,000,000', 'USD')).to eq Money.new(6_000_000_00, 'USD')
+        expect(Monetize.parse('6,000,000', 'EUR')).to eq Money.new(6_000_000_00, 'EUR')
+        expect(Monetize.parse('6.000.000', 'EUR')).to eq Money.new(6_000_000_00, 'EUR')
+        expect(Monetize.parse('6,000,000', 'XOF')).to eq Money.new(6_000_000, 'XOF')
+        expect(Monetize.parse('6,000,000', 'KWD')).to eq Money.new(6_000_000_000, 'KWD')
+      end
+
+      it "rejects repeated delimiters that are not thousands separators" do
+        expect { Monetize.parse!('2..30') }.to raise_error Monetize::ParseError
+        expect { Monetize.parse!('1,00,000') }.to raise_error Monetize::ParseError
+      end
     end
   end
 
