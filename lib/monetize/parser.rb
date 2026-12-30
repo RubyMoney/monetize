@@ -148,6 +148,10 @@ module Monetize
 
     def extract_major_minor_with_single_delimiter(num, delimiter)
       if expect_whole_subunits?
+        if num.match?(/\A\d{1,3}(#{Regexp.escape(delimiter)}\d{3}){2,}\z/)
+          return [remove_separator(num, delimiter), DEFAULT_MINOR]
+        end
+
         possible_major, possible_minor = split_major_minor(num, delimiter)
 
         if minor_has_correct_decimal_places_for_currency?(possible_minor)
