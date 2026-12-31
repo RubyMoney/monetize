@@ -267,6 +267,36 @@ describe Monetize do
       expect(Monetize.parse('19.12.89', 'EUR')).to eq Money.new(191_289_00, 'EUR')
     end
 
+    context 'currencies without subunits that use a dot as thousands separator' do
+      it 'parses a single thousands separator' do
+        expect(Monetize.parse('$1.250', 'CLP')).to eq Money.new(1_250, 'CLP')
+        expect(Monetize.parse('$-1.250', 'CLP')).to eq Money.new(-1_250, 'CLP')
+        expect(Monetize.parse('568.000 VND')).to eq Money.new(568_000, 'VND')
+        expect(Monetize.parse('12.500 kr.', 'ISK')).to eq Money.new(12_500, 'ISK')
+      end
+
+      it 'parses the output of Money#format' do
+        %w[CLP ISK VND].each do |currency|
+          [1, 999, 1_000, 99_999, 999_999, 1_000_000].each do |amount|
+            money = Money.new(amount, currency)
+
+            expect(Monetize.parse(money.format, currency)).to eq money
+          end
+        end
+      end
+
+      it 'still parses a dot that does not separate thousands as a decimal mark' do
+        expect(Monetize.parse('1250.0', 'CLP')).to eq Money.new(1_250, 'CLP')
+        expect(Monetize.parse('1250.000', 'CLP')).to eq Money.new(1_250, 'CLP')
+        expect(Monetize.parse('0.750', 'CLP')).to eq Money.new(1, 'CLP')
+      end
+
+      it 'does not change currencies that use a dot as decimal mark' do
+        expect(Monetize.parse('1.250', 'JPY')).to eq Money.new(1, 'JPY')
+        expect(Monetize.parse('1,250', 'JPY')).to eq Money.new(1_250, 'JPY')
+      end
+    end
+
     context "parses with enforce_currency_delimiters enabled" do
       before(:all) { Monetize.enforce_currency_delimiters = true }
       after(:all)  { Monetize.enforce_currency_delimiters = false }

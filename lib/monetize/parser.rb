@@ -174,11 +174,17 @@ module Monetize
       is_decimal_mark = possible_minor.length != 3 ||
                         possible_major.length > 3 ||
                         possible_major.to_i == 0 ||
-                        (!expect_whole_subunits? && delimiter == ".")
+                        (!expect_whole_subunits? && delimiter == "." && !separates_whole_units?(delimiter))
 
       return [possible_major, possible_minor] if is_decimal_mark
 
       ["#{possible_major}#{possible_minor}", DEFAULT_MINOR]
+    end
+
+    # Currencies without subunits, such as CLP or VND, have no decimals that
+    # their thousands separator could be mistaken for.
+    def separates_whole_units?(delimiter)
+      currency.decimal_places.zero? && delimiter == currency.thousands_separator
     end
 
     def extract_multiplier
